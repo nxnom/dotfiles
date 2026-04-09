@@ -68,3 +68,6 @@ source $ZSH_PLUGINS/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 export PATH="$PATH:$ZDOTDIR/scripts"
 
 # eval "$(direnv hook zsh)"
+
+# bun completions
+[ -s "/Users/waiyanphyo/.bun/_bun" ] && source "/Users/waiyanphyo/.bun/_bun"

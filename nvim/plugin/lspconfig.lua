@@ -1,14 +1,7 @@
 -- https://neovim.io/doc/user/lsp.html
 -- https://github.com/neovim/nvim-lspconfig/blob/master/doc/server_configurations.md
 
-local HOME = os.getenv('HOME')
-
-local status, nvim_lsp = pcall(require, "lspconfig")
-if (not status) then return end
-
 vim.lsp.set_log_level("error")
-
-local util = require 'lspconfig.util'
 
 -- Set up completion using nvim_cmp with LSP source
 local capabilities = require('cmp_nvim_lsp').default_capabilities(
@@ -20,13 +13,13 @@ capabilities.textDocument.foldingRange = {
   lineFoldingOnly = true,
 }
 
-nvim_lsp.clangd.setup {
+vim.lsp.config('clangd', {
   capabilities = {
     offsetEncoding = 'utf-16',
   },
-}
+})
 
-nvim_lsp.rust_analyzer.setup {
+vim.lsp.config('rust_analyzer', {
   capabilities = capabilities,
   settings = {
     ["rust-analyzer"] = {
@@ -42,10 +35,10 @@ nvim_lsp.rust_analyzer.setup {
       },
     },
   },
-}
+})
 
 -- python
-nvim_lsp.pyright.setup {
+vim.lsp.config('pyright', {
   capabilities = capabilities,
   settings = {
     python = {
@@ -56,9 +49,9 @@ nvim_lsp.pyright.setup {
       },
     },
   },
-}
+})
 
-nvim_lsp.lua_ls.setup {
+vim.lsp.config('lua_ls', {
   settings = {
     Lua = {
       diagnostics = {
@@ -72,70 +65,79 @@ nvim_lsp.lua_ls.setup {
       },
     },
   },
-}
+})
 
-nvim_lsp.denols.setup {
+vim.lsp.config('denols', {
   capabilities = capabilities,
-  root_dir = nvim_lsp.util.root_pattern("deno.json", "deno.jsonc"),
-}
+  root_markers = { "deno.json", "deno.jsonc" },
+})
 
-nvim_lsp.ts_ls.setup {
+vim.lsp.config('ts_ls', {
   init_options = {
     preferences = { disableSuggestions = true },
   },
   cmd = { "typescript-language-server", "--stdio" },
   capabilities = capabilities,
-  root_dir = nvim_lsp.util.root_pattern("package.json"),
+  root_markers = { "package.json" },
   single_file_support = false,
-}
+})
 
-nvim_lsp.eslint.setup {
-  capabilities = capabilities
-}
+vim.lsp.config('eslint', {
+  capabilities = capabilities,
+})
 
 local function get_typescript_server_path(root_dir)
   local found_ts = ''
   local function check_dir(path)
-    found_ts = util.path.join(path, 'node_modules', 'typescript', 'lib')
-    if util.path.exists(found_ts) then
+    found_ts = vim.fs.joinpath(path, 'node_modules', 'typescript', 'lib')
+    if vim.uv.fs_stat(found_ts) then
       return path
     end
   end
-  if util.search_ancestors(root_dir, check_dir) then
-    return found_ts
-  else
-    local global_ts = vim.env.TYPESCRIPT_PATH
 
-    if (global_ts == '') then
-      vim.notify(
-        'Could not find typescript folder. Please set $TYPESCRIPT_PATH to the location of the typescript folder or install typescript in project locally. Typescript is required to enable vue-language-server.',
-        vim.log.levels.WARN
-      )
+  for dir in vim.fs.parents(root_dir) do
+    if check_dir(dir) then
+      return found_ts
     end
-    return util.path.join(global_ts, 'lib')
   end
+  -- Also check root_dir itself
+  if check_dir(root_dir) then
+    return found_ts
+  end
+
+  local global_ts = vim.env.TYPESCRIPT_PATH
+
+  if global_ts == '' or global_ts == nil then
+    vim.notify(
+      'Could not find typescript folder. Please set $TYPESCRIPT_PATH to the location of the typescript folder or install typescript in project locally. Typescript is required to enable vue-language-server.',
+      vim.log.levels.WARN
+    )
+    return ''
+  end
+  return vim.fs.joinpath(global_ts, 'lib')
 end
 
 -- Vue.js
-nvim_lsp.volar.setup {
+vim.lsp.config('volar', {
   capabilities = capabilities,
   on_new_config = function(new_config, new_root_dir)
     new_config.init_options.typescript.tsdk = get_typescript_server_path(new_root_dir)
   end,
-}
+})
 
 -- Angular
-nvim_lsp.angularls.setup {
+vim.lsp.config('angularls', {
   capabilities = capabilities,
-}
+  autostart = false,
+})
 
 -- Prisma
-nvim_lsp.prismals.setup {
+vim.lsp.config('prismals', {
   capabilities = capabilities,
-  root_dir = nvim_lsp.util.root_pattern("schema.prisma", ".git"),
-}
+  root_markers = { "schema.prisma", ".git" },
+})
 
-nvim_lsp.emmet_ls.setup({
+vim.lsp.config('emmet_ls', {
   filetypes = { 'html', 'react', 'typescriptreact', 'javascriptreact', 'vue', 'css', 'sass', 'scss', 'less' },
   init_options = {
     html = {
@@ -148,64 +150,10 @@ nvim_lsp.emmet_ls.setup({
   autostart = false,
 })
 
--- Ruby
--- Use with yard for documentation eg. `yard gems gem_name` to generate documentation
--- Run `yard config --gem-install-yri` to generate YARD documentation automatically when you install new gems.
-nvim_lsp.solargraph.setup {
-  init_options = {
-    hover = true,
-    rename = false,
-    completion = true,
-    diagnostics = true,
-  }
-}
+vim.lsp.config('html', { capabilities = capabilities })
 
--- Sorbet is better than solargraph in type checking and type inference
--- And also better support for stdlib intellisense and auto completion.
-nvim_lsp.sorbet.setup {
-  on_new_config = function(new_config, root_dir)
-    local cmd = {
-      "srb",
-      "tc",
-      "--lsp",
-      "--disable-watchman",
-      "--typed=true",
-      -- Check this link to understand error code
-      -- https://sorbet.org/docs/error-reference
-      "--suppress-error-code=3003,3009,5002,5022,5037,5067,7001,7003,7019"
-    }
-
-    local path = util.path.join(root_dir, 'sorbet')
-    if util.path.exists(path) == false then
-      -- fallback to default sorbet path
-      -- Install sorbet locally for more intellisense and auto completion
-      -- fallback is just for stdlib
-      table.insert(cmd, "--dir=" .. util.path.join(HOME, ".config", "nvim", "configs", "sorbet"))
-    end
-    new_config.cmd = cmd
-  end,
-  on_attach = function(client, bufnr)
-    client.server_capabilities.definitionProvider = false
-  end,
-}
--- End Ruby
-
--- DBMS
--- Unfortunately, sqls is not maintained anymore
--- But work better than other lsp servers for sql -_-
--- Check this link to see how to setup sqls
--- https://github.com/lighttiger2505/sqls
--- nvim_lsp.sqls.setup {
---   on_attach = function(client, bufnr)
---     -- https://github.com/nanotee/sqls.nvim
---     require('sqls').on_attach(client, bufnr)
---   end
--- }
--- End DBMS
-
-nvim_lsp.html.setup { capabilities = capabilities }
 -- css
-nvim_lsp.cssls.setup {
+vim.lsp.config('cssls', {
   capabilities = capabilities,
   settings = {
     css = {
@@ -227,8 +175,9 @@ nvim_lsp.cssls.setup {
       },
     },
   },
-}
-nvim_lsp.tailwindcss.setup {
+})
+
+vim.lsp.config('tailwindcss', {
   autostart = true,
   settings = {
     tailwindCSS = {
@@ -239,8 +188,26 @@ nvim_lsp.tailwindcss.setup {
         },
       },
     },
-  }
-}
+  },
+})
+
+-- Enable all configured servers
+vim.lsp.enable({
+  'clangd',
+  'rust_analyzer',
+  'pyright',
+  'lua_ls',
+  'denols',
+  'ts_ls',
+  'eslint',
+  'volar',
+  'angularls',
+  'prismals',
+  'emmet_ls',
+  'html',
+  'cssls',
+  'tailwindcss',
+})
 
 vim.lsp.handlers["textDocument/publishDiagnostics"] = vim.lsp.with(
   vim.lsp.diagnostic.on_publish_diagnostics, {
