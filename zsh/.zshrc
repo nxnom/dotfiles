@@ -41,13 +41,13 @@ add-zsh-hook precmd vcs_info
 # https://www.nerdfonts.com/cheat-sheet -- emojis
 # icons   ﱾ   
 
-PREFIX=' %F{yellow}'
+PROMPT_PREFIX=' %F{yellow}'
 
 if [[ $UID -eq 0 ]]; then
-  PREFIX=' %F{red}(root)'
+  PROMPT_PREFIX=' %F{red}(root)'
 fi
 
-PROMPT='$PREFIX %F{#33C8CC}%1~%F{#E1341E}${vcs_info_msg_0_}%f '
+PROMPT='$PROMPT_PREFIX %F{#33C8CC}%1~%F{#E1341E}${vcs_info_msg_0_}%f '
 
 # Enable checking for (un)staged changes, enabling use of %u and %c
 zstyle ':vcs_info:*' check-for-changes true
